@@ -1,0 +1,21 @@
+{
+  "name": "http-status-code-explorer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start -p 3199",
+    "lint": "eslint . --quiet",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,md,json}\"
+  },
+  "dependencies": {
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "next": "^15.3",
+    "typescript": "^5.6"
+  }
+}
