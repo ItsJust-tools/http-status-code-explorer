@@ -1,10 +1,12 @@
-// Http Status Code Explorer tool page shell
-import ToolClient from "./tool-client";
-import type { ToolPageProps } from "@itsjust/core";
-import templateMetadata from "../../tool/template-metadata";
+import { JsonLd } from './json-ld';
+import toolConfig from '@/tool/tool.config';
+import ToolClient from './tool-client-wrapper';
 
-export default function Page(props: ToolPageProps) {
-  return <ToolClient initialState={props.initialState} />;
+export default function ToolPage() {
+  return (
+    <>
+      <JsonLd config={toolConfig} />
+      <ToolClient />
+    </>
+  );
 }
-
-export { metadata } from "../../tool/template-metadata";

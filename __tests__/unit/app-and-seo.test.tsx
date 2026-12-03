@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { generateJsonLd, generateToolMetadata } from '@/lib/seo';
 import toolConfig from '@/tool/tool.config';
 import { getPublicSiteUrl, templateMetadata } from '@/tool/template-metadata';
-import { percentageCalculatorTool } from '@/tool/tool-definition';
+import { httpExplorerTool } from '@/tool/tool-definition';
 import { Canvas } from '@/tool/components/Canvas';
 import { Sidebar } from '@/tool/components/Sidebar';
 import { Toolbar } from '@/tool/components/Toolbar';
@@ -93,44 +93,34 @@ describe('app and seo', () => {
   it('covers tool definition and helper exports', async () => {
     expect(cn('a', undefined, 'b', false, null, 'c')).toBe('a b c');
     expect(getPublicSiteUrl()).toBe('http://localhost:3000');
-    expect(percentageCalculatorTool.name).toBe(toolConfig.name);
+    expect(httpExplorerTool.name).toBe(toolConfig.name);
     expect(
-      percentageCalculatorTool.deserialize({
-        mode: 'change',
-        changeFrom: '80',
-        changeTo: '100',
-        history: [{ text: 'X% of Y: 30', createdAt: '2026-11-21T10:00:00.000Z' }],
+      httpExplorerTool.deserialize({
+        selectedCode: 404,
+        filterCategory: '4xx Client Error',
+        query: 'not found',
+        recent: [404, 500],
       })
     ).toEqual({
       success: true,
       data: {
-        mode: 'change',
-        percentageOf: BASE_DEFAULT_STATE.percentageOf,
-        ofBase: BASE_DEFAULT_STATE.ofBase,
-        changeFrom: '80',
-        changeTo: '100',
-        reversePart: BASE_DEFAULT_STATE.reversePart,
-        reversePercent: BASE_DEFAULT_STATE.reversePercent,
-        addSubValue: BASE_DEFAULT_STATE.addSubValue,
-        addSubPercent: BASE_DEFAULT_STATE.addSubPercent,
-        addSubOp: BASE_DEFAULT_STATE.addSubOp,
-        compoundA: BASE_DEFAULT_STATE.compoundA,
-        compoundB: BASE_DEFAULT_STATE.compoundB,
-        history: [{ text: 'X% of Y: 30', createdAt: '2026-11-21T10:00:00.000Z' }],
+        selectedCode: 404,
+        filterCategory: '4xx Client Error',
+        query: 'not found',
+        recent: [404, 500],
       },
     });
-    const repaired = percentageCalculatorTool.deserialize({ nope: true });
+    const repaired = httpExplorerTool.deserialize({ nope: true });
     expect(repaired.success).toBe(true);
     if (repaired.success) {
-      expect(repaired.data.mode).toBe(BASE_DEFAULT_STATE.mode);
-      expect(repaired.data.history).toEqual([]);
+      expect(repaired.data.selectedCode).toBe(BASE_DEFAULT_STATE.selectedCode);
+      expect(repaired.data.recent).toEqual([]);
     }
-    expect(
-      percentageCalculatorTool.serialize({ ...BASE_DEFAULT_STATE, changeFrom: '80' })
-    ).toContain('"changeFrom":"80"');
+    expect(httpExplorerTool.serialize({ ...BASE_DEFAULT_STATE, selectedCode: 200 })).toContain(
+      '"selectedCode":200'
+    );
     const exporters =
-      (percentageCalculatorTool as { exporters?: Array<{ loader: ExporterLoader }> }).exporters ??
-      [];
+      (httpExplorerTool as { exporters?: Array<{ loader: ExporterLoader }> }).exporters ?? [];
     expect(exporters).toHaveLength(4);
     const first = exporters[0];
     expect(first).toBeDefined();
@@ -144,21 +134,17 @@ describe('app and seo', () => {
     render(
       <>
         <Toolbar
-          state={{ ...BASE_DEFAULT_STATE }}
+          state={{ ...BASE_DEFAULT_STATE, selectedCode: 200 }}
           onChange={() => {}}
           onClear={() => {}}
           onCopy={() => {}}
         />
-        <Sidebar state={{ ...BASE_DEFAULT_STATE }} onChange={() => {}} />
-        <Canvas
-          state={{ ...BASE_DEFAULT_STATE, mode: 'of', percentageOf: '20', ofBase: '150' }}
-          onChange={() => {}}
-        />
+        <Sidebar state={{ ...BASE_DEFAULT_STATE, recent: [200] }} onChange={() => {}} />
+        <Canvas state={{ ...BASE_DEFAULT_STATE, selectedCode: 404 }} onChange={() => {}} />
       </>
     );
 
-    expect(screen.getByTestId('mode-tab-of')).toBeInTheDocument();
-    expect(screen.getByTestId('result-card')).toBeInTheDocument();
-    expect(screen.getByTestId('result-main')).toHaveTextContent('30');
+    expect(screen.getByTestId('input-code')).toBeInTheDocument();
+    expect(screen.getByTestId('codes-list')).toBeInTheDocument();
   });
 });

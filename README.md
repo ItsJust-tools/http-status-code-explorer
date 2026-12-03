@@ -25,14 +25,13 @@ Open the tool: run `npm run dev` locally or build with `npm run build` for produ
 
 ## Keyboard shortcuts
 
-| Action              | Shortcut      |
-|---------------------|---------------|
-| Copy state          | Ctrl+C        |
-| Reset tool          | Ctrl+R        |
-| Toggle dark mode    | Ctrl+D        |
-| Export PNG          | Ctrl+Shift+P  |
+| Action           | Shortcut     |
+| ---------------- | ------------ |
+| Copy state       | Ctrl+C       |
+| Reset tool       | Ctrl+R       |
+| Toggle dark mode | Ctrl+D       |
+| Export PNG       | Ctrl+Shift+P |
 
 ## Credits
 
 Built with the [ItsJust Tools](https://github.com/ItsJustTools) template and components.
-

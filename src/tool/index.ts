@@ -2,32 +2,29 @@ export { default as toolConfig } from './tool.config';
 export { templateBaseVersion } from './template-metadata';
 export { templateMetadata, getPublicSiteUrl } from './template-metadata';
 export {
-  percentageCalculatorTool,
+  httpExplorerTool,
   serializeState,
   deserializeState,
-  withHistory,
   roundTrips,
-  numberOrNull,
+  selectCode,
+  clearSelection,
+  setCategory,
+  setQuery,
+  resetState,
+  summaryText,
+  visibleCount,
 } from './tool-definition';
+export {
+  CATEGORIES,
+  findCode,
+  filterCodes,
+  isValidCode,
+  withRecent,
+  DEFAULT_STATE,
+  MAX_RECENT,
+  HTTP_CODES,
+} from './types';
+export type { HttpItem, ToolState } from './types';
 export { Canvas } from './components/Canvas';
 export { Sidebar } from './components/Sidebar';
 export { Toolbar } from './components/Toolbar';
-export { MODES } from './ui-shared';
-export {
-  DEFAULT_STATE,
-  MAX_HISTORY,
-  parseNumber,
-  formatNumber,
-  percentOf,
-  percentChange,
-  reversePercentage,
-  addSubtract,
-  compoundPercent,
-  changeResult,
-  resultText,
-  stepsFor,
-  summaryText,
-  historyText,
-  isState,
-} from './types';
-export type { Mode, AddSubOp, HistoryEntry, ToolState } from './types';

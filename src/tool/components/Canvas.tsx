@@ -1,36 +1,42 @@
 'use client';
 
-import React from 'react';
-import { resultText, stepsFor } from '../tool-definition';
-import { changeResult, formatNumber, percentOf } from '../types';
-import { MODES, type ToolState } from '../types';
+import React, { useMemo, useState } from 'react';
+import { HTTP_CODES, findCode, filterCodes } from '../types';
+import { selectCode } from '../tool-definition';
+import type { ToolState } from '../types';
 
 interface CanvasProps {
   state: ToolState;
-  onChange?: (state: ToolState) => void;
+  onChange: (next: ToolState) => void;
   onSaveHistory?: (text: string) => void;
 }
 
-const numberInputClass =
-  'mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100';
-
-function CopyButton({ value, testid }: { value: string; testid?: string }) {
+function CopyButton({
+  value,
+  onClick,
+  testid,
+}: {
+  value: string;
+  onClick?: () => void;
+  testid?: string;
+}) {
   const [copied, setCopied] = React.useState(false);
   const handleCopy = React.useCallback(async () => {
     try {
       await navigator.clipboard.writeText(value);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
+      onClick?.();
     } catch {
       // clipboard unavailable; ignore
     }
-  }, [value]);
+  }, [value, onClick]);
   return (
     <button
       type="button"
       onClick={handleCopy}
       data-testid={testid}
-      className="text-xs px-2 py-1 rounded border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800"
+      className="rounded border border-gray-300 px-2 py-1 text-xs hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800"
       aria-label="Copy value"
     >
       {copied ? 'Copied!' : 'Copy'}
@@ -38,285 +44,166 @@ function CopyButton({ value, testid }: { value: string; testid?: string }) {
   );
 }
 
-function NumberField({
-  label,
-  value,
-  onChangeState,
-  testid,
-}: {
-  label: string;
-  value: string;
-  onChangeState: (next: string) => void;
-  testid: string;
-}) {
-  return (
-    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
-      {label}
-      <input
-        type="text"
-        inputMode="decimal"
-        value={value}
-        onChange={(e) => onChangeState(e.target.value)}
-        data-testid={testid}
-        className={numberInputClass}
-      />
-    </label>
-  );
-}
-
 export const Canvas: React.FC<CanvasProps> = ({ state, onChange, onSaveHistory }) => {
-  const update = (patch: Partial<ToolState>) => onChange?.({ ...state, ...patch });
-  const result = resultText(state);
-  const steps = stepsFor(state);
+  const [customCode, setCustomCode] = useState('');
+  const [customError, setCustomError] = useState<string | null>(null);
+  const visible = useMemo(() => filterCodes(state), [state]);
+  const selected = state.selectedCode !== null ? findCode(state.selectedCode) : undefined;
 
-  const inputsByMode = (() => {
-    switch (state.mode) {
-      case 'of':
-        return (
-          <div className="grid gap-4 sm:grid-cols-2" data-testid="of-inputs">
-            <NumberField
-              label="X — percentage"
-              value={state.percentageOf}
-              onChangeState={(v) => update({ percentageOf: v })}
-              testid="input-percentage-of"
-            />
-            <NumberField
-              label="Y — base value"
-              value={state.ofBase}
-              onChangeState={(v) => update({ ofBase: v })}
-              testid="input-of-base"
-            />
-          </div>
-        );
-      case 'change':
-        return (
-          <div className="grid gap-4 sm:grid-cols-2" data-testid="change-inputs">
-            <NumberField
-              label="Original value"
-              value={state.changeFrom}
-              onChangeState={(v) => update({ changeFrom: v })}
-              testid="input-change-from"
-            />
-            <NumberField
-              label="New value"
-              value={state.changeTo}
-              onChangeState={(v) => update({ changeTo: v })}
-              testid="input-change-to"
-            />
-          </div>
-        );
-      case 'reverse':
-        return (
-          <div className="grid gap-4 sm:grid-cols-2" data-testid="reverse-inputs">
-            <NumberField
-              label="Part amount"
-              value={state.reversePart}
-              onChangeState={(v) => update({ reversePart: v })}
-              testid="input-reverse-part"
-            />
-            <NumberField
-              label="Percentage of the whole"
-              value={state.reversePercent}
-              onChangeState={(v) => update({ reversePercent: v })}
-              testid="input-reverse-percent"
-            />
-          </div>
-        );
-      case 'addsub':
-        return (
-          <div className="grid gap-4 sm:grid-cols-2" data-testid="addsub-inputs">
-            <NumberField
-              label="Value"
-              value={state.addSubValue}
-              onChangeState={(v) => update({ addSubValue: v })}
-              testid="input-addsub-value"
-            />
-            <NumberField
-              label="Percentage"
-              value={state.addSubPercent}
-              onChangeState={(v) => update({ addSubPercent: v })}
-              testid="input-addsub-percent"
-            />
-            <div className="sm:col-span-2">
-              <div className="flex gap-2" role="group" aria-label="Operation">
-                {(['add', 'subtract'] as const).map((op) => (
-                  <button
-                    key={op}
-                    type="button"
-                    role="tab"
-                    aria-selected={state.addSubOp === op}
-                    data-testid={`addsub-${op}`}
-                    onClick={() => update({ addSubOp: op })}
-                    className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
-                      state.addSubOp === op
-                        ? 'border-violet-500 bg-violet-50 text-violet-800 dark:bg-violet-900/40 dark:text-violet-100'
-                        : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400'
-                    }`}
-                  >
-                    {op === 'add' ? 'Add percentage' : 'Subtract percentage'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        );
-      case 'compound':
-        return (
-          <div className="grid gap-4 sm:grid-cols-2" data-testid="compound-inputs">
-            <NumberField
-              label="Percentage A"
-              value={state.compoundA}
-              onChangeState={(v) => update({ compoundA: v })}
-              testid="input-compound-a"
-            />
-            <NumberField
-              label="Percentage B"
-              value={state.compoundB}
-              onChangeState={(v) => update({ compoundB: v })}
-              testid="input-compound-b"
-            />
-          </div>
-        );
+  const handleCustomCode = () => {
+    const code = Number(customCode.trim());
+    if (!Number.isInteger(code) || code < 100 || code > 599) {
+      setCustomError('Enter a status code between 100 and 599.');
+      return;
     }
-  })();
-
-  const directionResult =
-    state.mode === 'change'
-      ? (() => {
-          const from = Number.parseFloat(state.changeFrom);
-          const to = Number.parseFloat(state.changeTo);
-          if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
-          return changeResult(from, to);
-        })()
-      : null;
+    setCustomError(null);
+    onChange(selectCode(state, code));
+    onSaveHistory?.(`Viewed HTTP ${code}`);
+  };
 
   return (
-    <div className="p-4 space-y-6 overflow-y-auto h-full" data-testid="percentage-canvas">
-      <div
-        className="flex flex-wrap gap-2"
-        role="tablist"
-        aria-label="Calculator mode"
-        data-testid="mode-tabs"
-      >
-        {MODES.map((mode) => (
-          <button
-            key={mode.value}
-            type="button"
-            role="tab"
-            aria-selected={state.mode === mode.value}
-            data-testid={`mode-tab-${mode.value}`}
-            title={mode.hint}
-            onClick={() => onChange?.({ ...state, mode: mode.value })}
-            className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
-              state.mode === mode.value
-                ? 'border-violet-500 bg-violet-50 text-violet-800 dark:bg-violet-900/40 dark:text-violet-100'
-                : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400'
-            }`}
-          >
-            {mode.label}
-          </button>
-        ))}
-      </div>
-
-      {inputsByMode}
-
-      <div
-        className="rounded-lg border border-gray-200 bg-white p-4 text-center dark:border-gray-800 dark:bg-gray-900"
-        data-testid="result-card"
-        role="status"
-      >
-        <span className="mb-1 block text-[10px] uppercase tracking-widest text-gray-500 dark:text-gray-400">
-          Result
-        </span>
-        <span className="flex items-center justify-center gap-2">
-          <span className="block font-mono text-3xl font-bold" data-testid="result-main">
-            {result ?? '—'}
-          </span>
-          {result ? <CopyButton value={result} testid="copy-result" /> : null}
-        </span>
-        {directionResult ? (
-          <span
-            className={`mt-2 inline-block rounded-full px-2 py-0.5 text-xs font-medium ${
-              directionResult.direction === 'increase'
-                ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200'
-                : directionResult.direction === 'decrease'
-                  ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200'
-                  : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
-            }`}
-            data-testid="direction-indicator"
-          >
-            {directionResult.direction === 'increase'
-              ? '▲ increase'
-              : directionResult.direction === 'decrease'
-                ? '▼ decrease'
-                : directionResult.direction === 'none'
-                  ? '= no change'
-                  : '? undefined (division by zero)'}
-          </span>
-        ) : null}
-        <span
-          className="mt-2 block text-xs text-gray-600 dark:text-gray-300"
-          data-testid="result-summary"
+    <div className="p-4" data-testid="http-explorer-canvas">
+      {/* Custom code lookup */}
+      <div className="mb-4">
+        <label
+          className="block text-xs font-medium text-gray-700 dark:text-gray-300"
+          htmlFor="code-input"
         >
-          {result === null ? 'Enter valid inputs' : 'Copy the result or save it below.'}
-        </span>
-        {result ? (
+          Look up a status code
+        </label>
+        <div className="mt-1 flex items-center gap-2">
+          <input
+            id="code-input"
+            type="number"
+            min={100}
+            max={599}
+            value={customCode}
+            onChange={(e) => {
+              setCustomCode(e.target.value);
+              setCustomError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleCustomCode();
+            }}
+            data-testid="input-code"
+            placeholder="e.g. 404"
+            className="w-32 rounded-md border border-gray-300 bg-white px-3 py-2 font-mono text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+          />
           <button
             type="button"
-            data-testid="btn-save-history"
-            onClick={() => onSaveHistory?.(result)}
-            className="mt-3 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+            onClick={handleCustomCode}
+            data-testid="btn-lookup"
+            className="rounded-md bg-blue-500 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600"
           >
-            Save to history
+            Look Up
           </button>
+        </div>
+        {customError ? (
+          <p
+            className="mt-1 text-xs font-medium text-red-600 dark:text-red-400"
+            data-testid="code-error"
+            role="alert"
+          >
+            {customError}
+          </p>
         ) : null}
       </div>
 
-      <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/50">
-        <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-          Step-by-step
-        </h3>
-        <ol className="space-y-1 text-xs text-gray-700 dark:text-gray-300" data-testid="steps-list">
-          {steps.map((step, i) => (
-            <li key={i} className="font-mono">
-              {step}
-            </li>
-          ))}
-        </ol>
-      </div>
-
-      {state.mode === 'of' ? (
-        <p className="text-center text-xs text-gray-500 dark:text-gray-400" data-testid="of-hint">
-          Example: {formatNumber(percentOf(20, 150))} is 20% of 150.
-        </p>
+      {/* Selected code details */}
+      {selected ? (
+        <div
+          className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950"
+          data-testid="selected-card"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="font-mono text-lg font-bold text-blue-700 dark:text-blue-300"
+                  data-testid="selected-code"
+                >
+                  {selected.code}
+                </span>
+                <span
+                  className="text-sm font-semibold text-gray-900 dark:text-gray-100"
+                  data-testid="selected-name"
+                >
+                  {selected.officialName}
+                </span>
+              </div>
+              <p
+                className="mt-1 text-sm text-gray-700 dark:text-gray-300"
+                data-testid="selected-description"
+              >
+                {selected.description}
+              </p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{selected.category}</p>
+            </div>
+            <CopyButton
+              value={`${selected.code} ${selected.officialName} — ${selected.description}`}
+              testid="btn-copy-selected"
+            />
+          </div>
+          {state.selectedCode !== null &&
+          !HTTP_CODES.some((it) => it.code === state.selectedCode) ? (
+            <p
+              className="mt-2 text-xs text-amber-600 dark:text-amber-400"
+              data-testid="custom-code-note"
+            >
+              Non-standard code — no details on file.
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
-      <div>
-        <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-          History
-        </h3>
-        {state.history.length === 0 ? (
-          <p className="text-xs text-gray-500 dark:text-gray-400" data-testid="history-empty">
-            No saved calculations yet.
+      {/* Code list */}
+      <div data-testid="codes-list">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100">
+            Status Codes ({visible.length})
+          </h3>
+        </div>
+        {visible.length === 0 ? (
+          <p className="text-xs text-gray-500 dark:text-gray-400 py-8 text-center">
+            No status codes match your filters.
           </p>
         ) : (
-          <ul className="space-y-1" data-testid="history-list">
-            {state.history.map((entry, i) => (
-              <li
-                key={`${entry.createdAt}-${i}`}
-                className="flex items-center justify-between gap-2 rounded-md border border-gray-200 px-3 py-1.5 text-xs dark:border-gray-800"
-              >
-                <span className="text-gray-700 dark:text-gray-300">{entry.text}</span>
-                <CopyButton value={entry.text} />
-              </li>
-            ))}
+          <ul className="max-h-[480px] overflow-y-auto">
+            {visible.map((item) => {
+              const active = state.selectedCode === item.code;
+              return (
+                <li key={item.code}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange(selectCode(state, item.code));
+                      onSaveHistory?.(`Viewed HTTP ${item.code}`);
+                    }}
+                    data-testid={`code-row-${item.code}`}
+                    className={`mb-1 flex w-full items-center justify-between gap-3 rounded-md border p-2 text-left transition-colors ${
+                      active
+                        ? 'border-blue-400 bg-blue-50 dark:border-blue-600 dark:bg-blue-950'
+                        : 'border-gray-200 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800'
+                    }`}
+                  >
+                    <span className="font-mono text-sm font-semibold text-blue-600 dark:text-blue-400">
+                      {item.code}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-gray-900 dark:text-gray-100">
+                      {item.officialName}
+                    </span>
+                    <span className="hidden text-xs text-gray-500 sm:inline dark:text-gray-400">
+                      {item.category}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
-
-      <p className="text-center text-xs text-gray-500 dark:text-gray-400">
-        All calculations run locally in your browser; nothing is uploaded.
-      </p>
     </div>
   );
 };
+
+export default Canvas;

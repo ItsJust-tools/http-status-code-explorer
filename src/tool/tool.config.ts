@@ -1,56 +1,26 @@
-import type { ToolConfig } from "@itsjust/core";
+import type { ToolConfig } from '@itsjust/core';
 
-const toolConfig: ToolConfig = {
-  id: "http-status-code-explorer",
-  name: "HTTP Status Code Explorer",
-  description: "Explore HTTP status codes interactively. View code categories, official descriptions, and example responses. Copy or export your exploration.",
-  version: "1.0.0",
-  category: "Utility",
-  keywords: ["HTTP", "Status", "Codes", "REST", "API"],
+export const toolConfig: ToolConfig = {
+  id: 'http-status-code-explorer',
+  name: 'HTTP Status Code Explorer',
+  description:
+    'Explore HTTP status codes interactively. View code categories, official descriptions, and example responses. Copy or export your exploration.',
+  version: '1.0.0',
+  exportFormats: ['png', 'jpeg', 'webp', 'pdf'],
   features: {
-    jsonShare: true,
-    exports: ["json", "png", "webp"],
-    search: false,
-    presets: true,
+    export: true,
+    autoSave: true,
+    undoRedo: true,
+    sidebar: true,
+    statusBar: true,
+    darkMode: true,
   },
-  presetItems: [
-    {
-      label: "Common SUCCESS (2xx)",
-      filters: { status: "2" },
-    },
-    {
-      label: "Redirects (3xx)",
-      filters: { status: "3" },
-    },
-    {
-      label: "Client Errors (4xx)",
-      filters: { status: "4" },
-    },
-    {
-      label: "Server Errors (5xx)",
-      filters: { status: "5" },
-    },
-  ],
-  toolbarActions: [
-    "reset",
-    "copy",
-    "share",
-    "presets",
-    "export",
-  ],
-  keyboardShortcuts: {
-    openPresets: "\\",
-    toggleDark: "Ctrl+D",
-    resetTool: "Ctrl+R",
-    copyState: "Ctrl+C",
-    exportPng: "Ctrl+Shift+P",
-  },
-  exportFormats: ["json", "png", "webp"],
-  theme: "slate",
-  styleOverrides: {
-    canvasBg: "bg-background",
-    actionCardBg: "bg-card",
-    textMuted: "text-muted-foreground",
+  theme: {
+    accent: '#3b82f6',
+    accentHover: '#2563eb',
+    accentSubtle: 'rgba(59, 130, 246, 0.08)',
+    brand: 'HTTP Status Code Explorer',
+    icon: '🌐',
   },
 };
 

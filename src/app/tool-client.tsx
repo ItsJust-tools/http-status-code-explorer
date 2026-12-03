@@ -1,101 +1,240 @@
-import React from "react";
-import ToolShell from "@itsjust/core/components/ToolShell";
-import useToolState from "@itsjust/core/hooks/useToolState";
-import useExport from "@itsjust/core/hooks/useExport";
-import useImport from "@itsjust/core/hooks/useImport";
-import useShare from "@itsjust/core/hooks/useShare";
-import HttpExplorerCanvas from "../../tool/components/HttpExplorerCanvas";
-import HttpExplorerToolbar from "../../tool/components/HttpExplorerToolbar";
-import toolConfig from "../../tool/tool.config";
-import toolDef from "../../tool/tool-definition";
+'use client';
 
-const categories = Array.from(new Set(toolDef.DEF.defaultState().history.map(h => h.selectedCode ?? 0)));
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
+import { ToolShell, useTool, ImportExport } from '@itsjust/core';
+import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
+import { toolConfig, templateBaseVersion, Canvas, Toolbar, Sidebar } from '@/tool';
+import { httpExplorerTool, summaryText } from '@/tool/tool-definition';
+import { isValidCode } from '@/tool/types';
+import type { ToolState } from '@/tool/types';
 
-// Show a synthesized preset label that reflects the filtered view the user is seeing now
-function useActivePresetLabel(state: any) {
-  return React.useMemo(() => {
-    if (!state) return null;
-    if (state.filterCategory === "0") {
-      const code = Number(state.filterCategory);
-      const item = toolDef.DEF.defaultState().history.find(h => h.selectedCode === code);
-      if (item) return `Viewing ${code}`;
-    }
-    return null;
-  }, [state?.filterCategory, state?.selectedCode]);
-}
+export default function ToolClient() {
+  const ToolShellCompat = ToolShell as unknown as ComponentType<Record<string, unknown>> & {
+    Toolbar?: ComponentType<{ children?: ReactNode }>;
+    Body?: ComponentType<{ children?: ReactNode }>;
+    Sidebar?: ComponentType<{ children?: ReactNode }>;
+    Canvas?: ComponentType<{ children?: ReactNode }>;
+    StatusBar?: ComponentType<{ children?: ReactNode }>;
+  };
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const tool = useTool<ToolState>(httpExplorerTool as never, canvasRef);
+  const setToolData = tool.state.setData;
+  const showToast = tool.toast;
+  const [isSharing, setIsSharing] = useState(false);
+  const hasLoadedSharedState = useRef(false);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth > 768 && toolConfig.features.sidebar
+  );
 
-export default function ToolClient({ initialState }: { initialState?: unknown }) {
-  const state = useToolState(toolDef.DEF, toolDef.DEF.defaultState(), initialState);
-  const exportApi = useExport(state.ref, toolConfig, toolDef.DEF.serialize);
-  const importApi = useImport({
-    acceptedFormats: ["json", "itsjust-tool"],
-    maxFileSize: 1024 * 1024,
-    onImport: (res) => {
-      if (res.success) {
-        // Apply imported state
-        state.reset(res.data);
-      }
+  const title = toolConfig.name;
+  const state = tool.state.data;
+
+  const handleStateChange = useCallback(
+    (updater: (prev: ToolState) => ToolState) => {
+      setToolData(updater);
     },
-  });
-  const shareApi = useShare({
-    toolId: toolConfig.id,
-    serialize: () => toolDef.DEF.serialize(state.state),
-  });
+    [setToolData]
+  );
 
-  const activePresetLabel = useActivePresetLabel(state.state);
+  useEffect(() => {
+    if (hasLoadedSharedState.current) return;
+    hasLoadedSharedState.current = true;
+    // 1) Shared state via ?state= query param.
+    const params = new URLSearchParams(window.location.search);
+    const encodedState = params.get('state');
+    if (encodedState) {
+      try {
+        const serialized = decompressFromEncodedURIComponent(encodedState);
+        if (!serialized) throw new Error('Invalid shared URL');
+        const parsed: unknown = JSON.parse(serialized);
+        const deserialized = httpExplorerTool.deserialize(parsed);
+        if (!deserialized.success) throw new Error(deserialized.error);
+        setToolData(deserialized.data);
+        showToast('Loaded state from shared URL', 'success');
+        return;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to load shared URL';
+        showToast(message, 'error');
+      }
+    }
+    // 2) Direct code lookup in URL hash: #code=<number>.
+    const hash = window.location.hash.replace(/^#/, '');
+    if (hash) {
+      const hashParams = new URLSearchParams(hash.startsWith('code=') ? hash : '');
+      const codeParam = hashParams.get('code');
+      if (codeParam) {
+        const code = Number(codeParam);
+        if (isValidCode(code)) {
+          setToolData((prev) => ({ ...prev, selectedCode: code }));
+        }
+      }
+    }
+  }, [setToolData, showToast]);
 
-  const categoriesList = React.useMemo(() => [
-    ...new Set(toolDef.DEF.defaultState().history.map(it => it.category).filter(Boolean))
-  ], []);
+  const handleCopyResult = useCallback(async () => {
+    if (state.selectedCode === null) return;
+    try {
+      await navigator.clipboard.writeText(summaryText(state));
+      showToast('Status code details copied to clipboard', 'success');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to copy';
+      showToast(message, 'error');
+    }
+  }, [state, showToast]);
 
-  React.useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.key === "c") {
-        state.actions.copy();
-        e.preventDefault();
+  const handleShare = useCallback(async () => {
+    setIsSharing(true);
+    try {
+      const serialized = httpExplorerTool.serialize(state);
+      const encodedState = compressToEncodedURIComponent(serialized);
+      if (!encodedState) throw new Error('Failed to encode state for URL');
+
+      const url = new URL(window.location.href);
+      url.searchParams.set('state', encodedState);
+      url.searchParams.set('tool', toolConfig.id);
+      window.history.replaceState(null, '', url.toString());
+
+      const shareUrl = url.toString();
+      if (navigator.share) {
+        try {
+          await navigator.share({ title, url: shareUrl });
+          showToast('Shared URL ready', 'success');
+          return;
+        } catch (error) {
+          if (error instanceof Error && error.name === 'AbortError') return;
+        }
       }
-      if (e.ctrlKey && e.key === "r") {
-        state.reset();
-        e.preventDefault();
-      }
-      if (e.ctrlKey && e.key === "d") {
-        state.patch({ darkMode: !(state.state.darkMode) });
-        e.preventDefault();
-      }
-      if (e.ctrlKey && (e.shiftKey && e.key === "P")) {
-        exportApi.exportTo("png");
-        e.preventDefault();
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [state, exportApi]);
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Share URL copied to clipboard', 'success');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to create share URL';
+      showToast(message, 'error');
+    } finally {
+      setIsSharing(false);
+    }
+  }, [showToast, state, title]);
+
+  const toolbarContent = (
+    <>
+      <Toolbar
+        state={state}
+        onChange={(next) => handleStateChange(() => next)}
+        onClear={() =>
+          handleStateChange((prev) => ({
+            ...prev,
+            selectedCode: null,
+            filterCategory: null,
+            query: '',
+          }))
+        }
+        onCopy={() => void handleCopyResult()}
+        onReset={() => handleStateChange((prev) => ({ ...prev, selectedCode: null }))}
+      />
+      <ImportExport
+        formats={tool.supportedFormats}
+        onExport={tool.handleExport}
+        onImport={tool.importFromFile}
+        isImporting={tool.isImporting}
+        onShare={handleShare}
+        isSharing={isSharing}
+      />
+    </>
+  );
+
+  const sidebarContent = (
+    <Sidebar state={state} onChange={(next) => handleStateChange(() => next)} />
+  );
+
+  const canvasContent = (
+    <div ref={canvasRef}>
+      <Canvas
+        state={state}
+        onChange={(next) => handleStateChange(() => next)}
+        onSaveHistory={() => {
+          /* Recent list is maintained by the canvas selection handler. */
+        }}
+      />
+    </div>
+  );
+
+  const statusBarContent = (
+    <>
+      <span
+        className={`status-slot status-slot-state ${tool.state.isDirty ? 'status-unsaved' : 'status-saved'}`}
+      >
+        {tool.state.isDirty ? (
+          <>
+            <span className="status-saving-dot" />
+            Unsaved
+          </>
+        ) : tool.state.lastSaved ? (
+          <>Saved {tool.state.lastSaved}</>
+        ) : (
+          'Ready'
+        )}
+      </span>
+      <span className="status-slot status-slot-mode">explorer</span>
+      <span className="status-slot status-slot-summary">
+        {state.selectedCode !== null ? `HTTP ${state.selectedCode}` : 'No code selected'}
+      </span>
+      <span className="status-slot status-slot-history">{state.recent.length} recent</span>
+      <span className="status-slot status-slot-tool-version">Tool v{toolConfig.version}</span>
+      <span className="status-slot status-slot-template-version">
+        Template v{templateBaseVersion}
+      </span>
+    </>
+  );
+
+  const hasLegacySections = Boolean(
+    ToolShellCompat.Toolbar &&
+    ToolShellCompat.Body &&
+    ToolShellCompat.Sidebar &&
+    ToolShellCompat.Canvas &&
+    ToolShellCompat.StatusBar
+  );
 
   return (
-    <ToolShell
+    <ToolShellCompat
       config={toolConfig}
-      state={state}
-      exportApi={exportApi}
-      importApi={importApi}
-      shareApi={shareApi}
-      actions={state.actions}
-      toolbar={(props) => (
-        <HttpExplorerToolbar
-          {...props}
-          onReset={state.reset}
-          filteredCategories={categoriesList}
-          setFilterCategory={(cat) => state.patch({ filterCategory: cat })}
-          activePresetLabel={activePresetLabel}
-        />
-      )}
-      canvas={() => (
-        <HttpExplorerCanvas
-          selectedCode={state.state.selectedCode}
-          filterCategory={state.state.filterCategory}
-          setSelectedCode={(code) => state.patch({ selectedCode: code })}
-          darkMode={state.state.darkMode}
-        />
-      )}
-    />
+      sidebarOpen={sidebarOpen}
+      onSidebarChange={setSidebarOpen}
+      toolbar={toolbarContent}
+      sidebar={sidebarContent}
+      canvas={canvasContent}
+      statusBar={statusBarContent}
+    >
+      {hasLegacySections
+        ? (() => {
+            const ToolbarSection = ToolShellCompat.Toolbar as ComponentType<{
+              children?: ReactNode;
+            }>;
+            const BodySection = ToolShellCompat.Body as ComponentType<{ children?: ReactNode }>;
+            const SidebarSection = ToolShellCompat.Sidebar as ComponentType<{
+              children?: ReactNode;
+            }>;
+            const CanvasSection = ToolShellCompat.Canvas as ComponentType<{ children?: ReactNode }>;
+            const StatusBarSection = ToolShellCompat.StatusBar as ComponentType<{
+              children?: ReactNode;
+            }>;
+            return (
+              <>
+                <ToolbarSection>{toolbarContent}</ToolbarSection>
+                <BodySection>
+                  <SidebarSection>{sidebarContent}</SidebarSection>
+                  <CanvasSection>{canvasContent}</CanvasSection>
+                </BodySection>
+                <StatusBarSection>{statusBarContent}</StatusBarSection>
+              </>
+            );
+          })()
+        : null}
+    </ToolShellCompat>
   );
 }

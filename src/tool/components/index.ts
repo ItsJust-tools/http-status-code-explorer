@@ -1,3 +1,3 @@
-export { default as HttpExplorerCanvas } from "./HttpExplorerCanvas";
-export { default as HttpExplorerToolbar } from "./HttpExplorerToolbar";
-// keep canvas export stable for img ref in exporters
+export { Canvas, default as CanvasDefault } from './Canvas';
+export { Sidebar, default as SidebarDefault } from './Sidebar';
+export { Toolbar, default as ToolbarDefault } from './Toolbar';

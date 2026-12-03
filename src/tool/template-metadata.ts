@@ -1,15 +1,18 @@
-import type { ToolTemplateMetadata } from "@itsjust/core";
+import toolConfig from './tool.config';
 
-const metadata: ToolTemplateMetadata = {
-  locale: "en",
-  htmlLang: "en",
-  defaultTitle: "HTTP Status Code Explorer",
-  path: "/http-status-code-explorer",
-  keywords: ["HTTP", "Status", "Codes", "REST", "API evallet"],
-  description: 
-    "Explore HTTP status codes interactively. View code categories, official descriptions, and example responses. Copy or export your exploration.",
-  themeColor: "#3b82f6",
-  backgroundColor: "#ffffff",
+const DEFAULT_DEV_URL = 'http://localhost:3000';
+
+export const templateBaseVersion = '1.4.0';
+
+export const templateMetadata = {
+  htmlLang: 'en',
+  locale: 'en_US',
+  appName: toolConfig.name,
+  shortName: toolConfig.name,
+  appDescription: toolConfig.description,
+  iconPath: '/icon.svg',
 };
 
-export default metadata;
+export function getPublicSiteUrl(): string {
+  return process.env.NEXT_PUBLIC_URL || DEFAULT_DEV_URL;
+}

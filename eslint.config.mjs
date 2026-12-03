@@ -1,43 +1,42 @@
-import pluginJs from '@eslint/js';
-import globals from 'globals';
-import tsPlugin from '@typescript-eslint/eslint-plugin';
-import tsParser from '@typescript-eslint/parser';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import nextVitals from 'eslint-config-next/core-web-vitals';
+import nextTs from 'eslint-config-next/typescript';
 
-const OFF = 0;
-const WARN = 1;
-const ERROR = 2;
-
-const tsRules = {
-  ...tsPlugin.configs.recommended.rules,
-  '@typescript-eslint/no-unused-vars': [WARN, {
-    argsIgnorePattern: '^_',
-    varsIgnorePattern: '^_',
-    caughtErrorsIgnorePattern: '^_'
-  }],
-  '@typescript-eslint/explicit-function-return-type': OFF,
-  '@typescript-eslint/no-explicit-any': OFF,
-  '@typescript-eslint/no-non-null-assertion': OFF
-};
-
-export default [
-  { ignores: ['**/node_modules/**', '**/dist/**', '.next/**'] },
-  pluginJs.configs.recommended,
+const eslintConfig = defineConfig([
+  ...nextVitals,
+  ...nextTs,
   {
-    languageOptions: {
-      globals: {
-        ...globals.browser,
-        ...globals.node
-      },
-      parser: tsParser,
-      parserOptions: {
-        ecmaFeatures: { jsx: true },
-        ecmaVersion: "latest",
-        sourceType: "module"
-      }
-    },
+    files: ['src/tool/**/*.{ts,tsx}', 'src/app/tool-client.tsx'],
     rules: {
-      'no-unused-vars': OFF,
-      ...tsRules
-    }
-  }
-];
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.name='fetch']",
+          message: 'Tool logic must stay client-local. Do not send user data via fetch.',
+        },
+        {
+          selector: "NewExpression[callee.name='XMLHttpRequest']",
+          message: 'Tool logic must stay client-local. Do not use XMLHttpRequest.',
+        },
+        {
+          selector: "CallExpression[callee.property.name='sendBeacon']",
+          message: 'Tool logic must stay client-local. Do not send telemetry/beacons.',
+        },
+      ],
+    },
+  },
+  // Override default ignores of eslint-config-next.
+  globalIgnores([
+    // Default ignores of eslint-config-next:
+    '.next/**',
+    'out/**',
+    'build/**',
+    'next-env.d.ts',
+    'dist/**',
+    'packages/*/dist/**',
+    '__tests__/e2e/**',
+    'playwright.config.ts',
+  ]),
+]);
+
+export default eslintConfig;

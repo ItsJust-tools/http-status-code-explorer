@@ -1,8 +1,10 @@
+/* eslint-disable react/display-name -- anonymous mock components in vi.mock factories */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import ToolClient from '@/app/tool-client';
 import ToolClientWrapper from '@/app/tool-client-wrapper';
+import { compressToEncodedURIComponent } from 'lz-string';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
@@ -20,89 +22,94 @@ const mockSetData = vi.fn();
 const mockToast = vi.fn();
 const mockHandleExport = vi.fn();
 const mockImport = vi.fn();
-const mockToolbarActions = { canUndo: true, canRedo: true, onUndo: vi.fn(), onRedo: vi.fn() };
 
-vi.mock('@itsjust/core', () => ({
-  ToolShell: ({ toolbar, sidebar, canvas, statusBar }: Record<string, unknown>) => (
+const mockState = {
+  selectedCode: 200,
+  filterCategory: null,
+  query: '',
+  recent: [200],
+};
+
+vi.mock('@itsjust/core', () => {
+  const ToolShell = ({
+    toolbar,
+    sidebar,
+    canvas,
+    statusBar,
+    children,
+  }: Record<string, unknown>) => (
     <div>
       <div>{toolbar as ReactNode}</div>
       <div>{sidebar as ReactNode}</div>
       <div>{canvas as ReactNode}</div>
       <div>{statusBar as ReactNode}</div>
+      <div>{children as ReactNode}</div>
     </div>
-  ),
-  ImportExport: ({ onShare }: { onShare?: () => void }) => (
-    <button type="button" onClick={onShare}>
-      trigger-share
-    </button>
-  ),
-  useTool: () => ({
-    state: {
-      data: {
-        mode: 'of',
-        percentageOf: '20',
-        ofBase: '150',
-        changeFrom: '80',
-        changeTo: '100',
-        reversePart: '30',
-        reversePercent: '15',
-        addSubValue: '250',
-        addSubPercent: '20',
-        addSubOp: 'add',
-        compoundA: '20',
-        compoundB: '30',
-        history: [],
+  );
+  ToolShell.Toolbar = ({ children }: { children?: ReactNode }) => (
+    <div data-testid="legacy-toolbar">{children}</div>
+  );
+  ToolShell.Body = ({ children }: { children?: ReactNode }) => (
+    <div data-testid="legacy-body">{children}</div>
+  );
+  ToolShell.Sidebar = ({ children }: { children?: ReactNode }) => (
+    <div data-testid="legacy-sidebar">{children}</div>
+  );
+  ToolShell.Canvas = ({ children }: { children?: ReactNode }) => (
+    <div data-testid="legacy-canvas">{children}</div>
+  );
+  ToolShell.StatusBar = ({ children }: { children?: ReactNode }) => (
+    <div data-testid="legacy-statusbar">{children}</div>
+  );
+
+  return {
+    ToolShell,
+    ImportExport: ({ onShare }: { onShare?: () => void }) => (
+      <button type="button" onClick={onShare}>
+        trigger-share
+      </button>
+    ),
+    useTool: () => ({
+      state: {
+        data: mockState,
+        setData: mockSetData,
+        isDirty: false,
+        lastSaved: 'just now',
       },
-      setData: mockSetData,
-      isDirty: false,
-      lastSaved: 'just now',
-    },
-    toast: mockToast,
-    supportedFormats: ['json'],
-    handleExport: mockHandleExport,
-    importFromFile: mockImport,
-    isImporting: false,
-    toolbarActions: mockToolbarActions,
-  }),
-}));
+      toast: mockToast,
+      supportedFormats: ['png'],
+      handleExport: mockHandleExport,
+      importFromFile: mockImport,
+      isImporting: false,
+    }),
+  };
+});
 
 vi.mock('@/tool', () => ({
   toolConfig: {
-    id: '1795287972',
-    name: 'Percentage Calculator',
+    id: 'http-status-code-explorer',
+    name: 'HTTP Status Code Explorer',
     version: '1.0.0',
     features: { sidebar: true },
-    theme: { brand: 'Percentage Calculator' },
+    theme: { brand: 'HTTP Status Code Explorer' },
   },
-  templateBaseVersion: '1.1.0',
-  Canvas: ({ state }: { state: Record<string, unknown> }) => <div>canvas:{String(state.mode)}</div>,
+  templateBaseVersion: '1.4.0',
+  Canvas: () => <div>canvas</div>,
   Toolbar: () => <div>toolbar</div>,
   Sidebar: () => <div>sidebar</div>,
-  summaryText: () => 'summary',
 }));
 
 vi.mock('@/tool/tool-definition', () => ({
-  percentageCalculatorTool: {
+  httpExplorerTool: {
     serialize: (state: unknown) => JSON.stringify(state),
     deserialize: () => ({
       success: true,
-      data: {
-        mode: 'of',
-        percentageOf: '20',
-        ofBase: '150',
-        changeFrom: '80',
-        changeTo: '100',
-        reversePart: '30',
-        reversePercent: '15',
-        addSubValue: '250',
-        addSubPercent: '20',
-        addSubOp: 'add',
-        compoundA: '20',
-        compoundB: '30',
-        history: [],
-      },
+      data: { ...mockState, selectedCode: 404 },
     }),
   },
+  summaryText: () => 'summary',
+  isValidCode: (code: unknown) =>
+    typeof code === 'number' && Number.isInteger(code) && code >= 100 && code <= 599,
 }));
 
 describe('app client and help page', () => {
@@ -117,7 +124,7 @@ describe('app client and help page', () => {
       writable: true,
       value: vi.fn().mockResolvedValue(undefined),
     });
-    window.history.replaceState(null, '', 'http://localhost:3000/?state=e30%3D');
+    window.history.replaceState(null, '', 'http://localhost:3000/');
   });
 
   it('renders dynamic tool client wrapper', () => {
@@ -125,12 +132,61 @@ describe('app client and help page', () => {
     expect(screen.getByTestId('dynamic-tool-client')).toBeInTheDocument();
   });
 
-  it('handles share flow in tool client', async () => {
+  it('renders shell sections, status bar and legacy sections', () => {
     render(<ToolClient />);
 
-    expect(screen.getByText('toolbar')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('trigger-share'));
+    // content renders via the primary props AND the legacy static sections
+    expect(screen.getAllByText('toolbar')).toHaveLength(2);
+    expect(screen.getAllByText('canvas')).toHaveLength(2);
+    expect(screen.getAllByText('sidebar')).toHaveLength(2);
+    expect(screen.getAllByText('explorer')).toHaveLength(2);
+    expect(screen.getAllByText('Saved just now')).toHaveLength(2);
+    expect(screen.getAllByText('Tool v1.0.0')).toHaveLength(2);
+    expect(screen.getByTestId('legacy-body')).toBeInTheDocument();
+    expect(screen.getByTestId('legacy-statusbar')).toBeInTheDocument();
+  });
 
-    expect(mockToast).toHaveBeenCalled();
+  it('loads state from a valid shared URL query param', async () => {
+    const encoded = compressToEncodedURIComponent(JSON.stringify(mockState));
+    window.history.replaceState(
+      null,
+      '',
+      `http://localhost:3000/?state=${encodeURIComponent(encoded)}`
+    );
+    render(<ToolClient />);
+    await vi.waitFor(() =>
+      expect(mockSetData).toHaveBeenCalledWith(expect.objectContaining({ selectedCode: 404 }))
+    );
+    expect(mockToast).toHaveBeenCalledWith('Loaded state from shared URL', 'success');
+  });
+
+  it('shows an error toast for an invalid shared URL query param', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      'http://localhost:3000/?state=' + encodeURIComponent('{not json')
+    );
+    render(<ToolClient />);
+    await vi.waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    expect(mockSetData).not.toHaveBeenCalled();
+  });
+
+  it('picks up the code from the #code= hash', async () => {
+    window.history.replaceState(null, '', 'http://localhost:3000/#code=404');
+    render(<ToolClient />);
+    await vi.waitFor(() => expect(mockSetData).toHaveBeenCalledWith(expect.any(Function)));
+    const updater = (mockSetData.mock.calls[0]?.[0] ?? (() => ({ selectedCode: null }))) as (
+      prev: unknown
+    ) => { selectedCode: number | null };
+    expect(updater(mockState)).toMatchObject({ selectedCode: 404 });
+  });
+
+  it('handles the share flow in tool client', async () => {
+    render(<ToolClient />);
+
+    expect(screen.getAllByText('toolbar')).toHaveLength(2);
+    fireEvent.click(screen.getAllByText('trigger-share')[0]!);
+
+    await vi.waitFor(() => expect(mockToast).toHaveBeenCalled());
   });
 });
